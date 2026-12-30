@@ -1,0 +1,34 @@
+name: Read-only center protection API pilot
+on:
+  push:
+    branches: [ci-channel-protection-probe-20261230]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify public center branch and comparison API using caller token
+        shell: python
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          import json, os, subprocess
+          def api(path):
+              return json.loads(subprocess.check_output(["gh", "api", path], text=True, timeout=30))
+          center = "repos/deer-flow/deer-flow-devops"
+          main = api(center + "/branches/main")
+          assert main["name"] == "main"
+          print("Actual main protected:", main["protected"])
+          tags = api(center + "/git/matching-refs/tags/ci-v1")
+          assert isinstance(tags, list)
+          print("Exact ci-v1 tag present:", any(t["ref"] == "refs/tags/ci-v1" for t in tags))
+          older, newer = "f2a319f151930659d6d07ab9a2be96394e5f638f", "eea6b4c0a3eaa7ac1a83760b879ed7572c7694f0"
+          compare = api(f"{center}/compare/{older}...{newer}")
+          assert compare["merge_base_commit"]["sha"] == older and compare["status"] == "ahead"
+          print("Exact-SHA ancestry query passed")
+          run_id = int(os.environ["GITHUB_RUN_ID"]); attempt = int(os.environ["GITHUB_RUN_ATTEMPT"])
+          run = api(f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{run_id}/attempts/{attempt}")
+          assert run["id"] == run_id and run["run_attempt"] == attempt and run["event"] == "push"
+          print("Exact run-attempt API passed while workflow is executing")
