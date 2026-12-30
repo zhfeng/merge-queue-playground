@@ -1,0 +1,11 @@
+name: Release scheduling negative-control (no publishing)
+on:
+  push:
+    branches: [release-dag-negative-poc-20261230]
+permissions: {}
+jobs:
+  failed:
+    uses: ./.github/workflows/release-dag-simulation.yml
+    permissions: {}
+    with:
+      scenario: fallback-fails
