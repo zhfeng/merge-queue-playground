@@ -1,6 +1,6 @@
 [project]
 name = "merge-queue-playground"
-version = "0.0.1"
+version = "0.0.2"
 description = "Synthetic extension for no-publish CI channel validation"
 requires-python = ">=3.12"
 dependencies = ["deerflow-extension-api>=0.2.9,<0.3"]
