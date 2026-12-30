@@ -1,0 +1,95 @@
+name: Required CI retarget fixture (no publishing)
+
+on:
+  pull_request:
+    branches: [ci-required-77-retarget-target-20261230]
+    # Retargeting an existing PR changes its base without a head push. Keep
+    # edited events eligible so the required check is always emitted.
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [ci-required-77-retarget-target-20261230]
+
+permissions:
+  contents: read
+
+concurrency:
+  # Only superseded PR runs can be cancelled. Consecutive pushes validate
+  # different before..head ranges, so each must finish independently.
+  group: devops-required-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('push-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      terraform: ${{ steps.scope.outputs.terraform }}
+      release: ${{ steps.scope.outputs.release }}
+      scheduler: ${{ steps.scope.outputs.scheduler }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Classify the exact source change conservatively
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_ACTION: ${{ github.event.action }}
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          echo "event=$EVENT_NAME action=$EVENT_ACTION base=$BASE_REF head=$HEAD_REF"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 scripts/devops_ci_scope.py --base "$BASE_SHA" --head "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
+  terraform:
+    needs: scope
+    if: needs.scope.outputs.terraform == 'true'
+    uses: ./.github/workflows/terraform-check.yml
+
+  release:
+    needs: scope
+    if: needs.scope.outputs.release == 'true'
+    uses: ./.github/workflows/release-workflow-check.yml
+
+  scheduler:
+    needs: scope
+    if: needs.scope.outputs.scheduler == 'true'
+    uses: ./.github/workflows/scheduler-check.yml
+
+  devops-required:
+    needs: [scope, terraform, release, scheduler]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Reject cancellation
+        if: cancelled()
+        run: exit 1
+      - name: Require success for each selected validation lane
+        if: always() && !cancelled()
+        env:
+          SCOPE_RESULT: ${{ needs.scope.result }}
+          TERRAFORM_EXPECTED: ${{ needs.scope.outputs.terraform }}
+          TERRAFORM_RESULT: ${{ needs.terraform.result }}
+          RELEASE_EXPECTED: ${{ needs.scope.outputs.release }}
+          RELEASE_RESULT: ${{ needs.release.result }}
+          SCHEDULER_EXPECTED: ${{ needs.scope.outputs.scheduler }}
+          SCHEDULER_RESULT: ${{ needs.scheduler.result }}
+        run: |
+          test "$SCOPE_RESULT" = success
+          check() {
+            case "$2:$3" in
+              true:success|false:skipped) ;;
+              *)
+                echo "::error::$1 expected=$2 result=$3"
+                return 1 ;;
+            esac
+          }
+          check terraform "$TERRAFORM_EXPECTED" "$TERRAFORM_RESULT"
+          check release "$RELEASE_EXPECTED" "$RELEASE_RESULT"
+          check scheduler "$SCHEDULER_EXPECTED" "$SCHEDULER_RESULT"

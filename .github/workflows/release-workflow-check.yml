@@ -1,0 +1,10 @@
+name: release-workflow-check fixture
+on:
+  workflow_call:
+permissions: {}
+jobs:
+  dry-run:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "release-workflow-check fixture only; no deployment or publication"

@@ -1,0 +1,11 @@
+name: scheduler-check fixture
+on:
+  workflow_call:
+permissions: {}
+jobs:
+  dry-run:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          sleep 30
+          echo "scheduler-check fixture only; no deployment or publication"
