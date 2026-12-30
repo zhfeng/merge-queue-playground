@@ -11,7 +11,7 @@ jobs:
   shared-ci:
     permissions:
       contents: read
-    uses: deer-flow/deer-flow-devops/.github/workflows/extension-channel-ci-v1.yml@refs/heads/feat/central-ci-v1
+    uses: deer-flow/deer-flow-devops/.github/workflows/extension-channel-ci-v1.yml@ci-v1
     with:
       verify_release_candidate: false
       current_main_on_pr: false
